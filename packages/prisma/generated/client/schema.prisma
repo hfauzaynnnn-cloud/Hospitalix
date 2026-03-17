@@ -1,0 +1,297 @@
+// =============================================================
+// HOSPITALIX — Foundation Prisma Schema
+// =============================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  output          = "./generated/client"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto, uuid_ossp]
+}
+
+// -------------------------------------------------------------
+// ENUMS
+// -------------------------------------------------------------
+
+enum OrganizationStatus {
+  ACTIVE
+  INACTIVE
+  ONBOARDING
+}
+
+enum PropertyStatus {
+  ACTIVE
+  INACTIVE
+  ONBOARDING
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum AuditActionType {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  MFA_SETUP
+  SETTINGS_CHANGED
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  DEAD_LETTER
+}
+
+// -------------------------------------------------------------
+// A. TENANT / ORGANIZATION
+// -------------------------------------------------------------
+
+model Organization {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @db.VarChar(100)
+  slug      String   @unique @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  properties        Property[]
+  organizationUsers OrganizationUser[]
+  roles             Role[]
+
+  @@map("organizations")
+}
+
+model Property {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  name           String         @db.VarChar(100)
+  timezone       String         @default("UTC") @db.VarChar(50)
+  currency       String         @default("USD") @db.VarChar(3)
+  status         PropertyStatus @default(ONBOARDING)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+
+  organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  settings          PropertySetting?
+  businessDate      BusinessDateControl?
+  taxConfigurations TaxConfiguration[]
+  userAccess        UserPropertyAccess[]
+  auditLogs         AuditLog[]
+
+  @@index([organizationId], name: "idx_properties_org_id")
+  @@map("properties")
+}
+
+model PropertySetting {
+  propertyId          String   @id @map("property_id") @db.Uuid
+  checkinTime         DateTime @default(dbgenerated("'14:00:00'::time")) @map("checkin_time") @db.Time()
+  checkoutTime        DateTime @default(dbgenerated("'11:00:00'::time")) @map("checkout_time") @db.Time()
+  nightAuditTime      DateTime @default(dbgenerated("'03:00:00'::time")) @map("night_audit_time") @db.Time()
+  autoAssignRooms     Boolean  @default(false) @map("auto_assign_rooms")
+  allowOverbookingPct Decimal  @default(0.00) @map("allow_overbooking_pct") @db.Decimal(5, 2)
+  taxInclusivePricing Boolean  @default(false) @map("tax_inclusive_pricing")
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("property_settings")
+}
+
+model BusinessDateControl {
+  propertyId          String    @id @map("property_id") @db.Uuid
+  currentBusinessDate DateTime  @map("current_business_date") @db.Date
+  auditStatus         String    @default("open") @map("audit_status") // open, in_progress, closed
+  lastAuditRun        DateTime? @map("last_audit_run") @db.Timestamptz()
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("business_date_control")
+}
+
+model TaxConfiguration {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId String   @map("property_id") @db.Uuid
+  name       String
+  rate       Decimal  @db.Decimal(10, 4)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("tax_configurations")
+}
+
+model Currency {
+  code String @id @db.VarChar(3)
+  name String @db.VarChar(50)
+
+  @@map("currencies")
+}
+
+model DocumentSequence {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId String @map("property_id") @db.Uuid
+  type       String @db.VarChar(50) // invoice, folio, receipt
+  prefix     String @db.VarChar(10)
+  lastNumber Int    @default(0) @map("last_number")
+
+  @@unique([propertyId, type])
+  @@map("document_sequences")
+}
+
+// -------------------------------------------------------------
+// B. USERS / SECURITY
+// -------------------------------------------------------------
+
+model User {
+  id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String     @unique @db.VarChar(255)
+  passwordHash    String?    @map("password_hash") @db.VarChar(255)
+  twoFactorSecret String?    @map("two_factor_secret") @db.VarChar(255)
+  is2faEnabled    Boolean    @default(false) @map("is_2fa_enabled")
+  status          UserStatus @default(PENDING)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+
+  organizationUsers OrganizationUser[]
+  propertyAccess    UserPropertyAccess[]
+  sessions          Session[]
+  mfaSettings       MfaSetting?
+
+  @@index([email], name: "idx_users_email")
+  @@map("users")
+}
+
+model OrganizationUser {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  userId         String @map("user_id") @db.Uuid
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("organization_users")
+}
+
+model Role {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String  @db.VarChar(50)
+  isSystem       Boolean @default(false) @map("is_system")
+  organizationId String? @map("organization_id") @db.Uuid
+
+  organization Organization?        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  permissions  RolePermission[]
+  userAccess   UserPropertyAccess[]
+
+  @@map("roles")
+}
+
+model Permission {
+  key         String @id @db.VarChar(100)
+  description String @db.VarChar(255)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId        String @map("role_id") @db.Uuid
+  permissionKey String @map("permission_key") @db.VarChar(100)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionKey], references: [key], onDelete: Cascade)
+
+  @@id([roleId, permissionKey])
+  @@map("role_permissions")
+}
+
+model UserPropertyAccess {
+  userId     String @map("user_id") @db.Uuid
+  propertyId String @map("property_id") @db.Uuid
+  roleId     String @map("role_id") @db.Uuid
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  role     Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, propertyId])
+  @@index([propertyId], name: "idx_user_access_prop")
+  @@map("user_property_access")
+}
+
+model Session {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  refreshToken String   @map("refresh_token") @db.VarChar(255)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz()
+  userAgent    String?  @map("user_agent")
+  ipAddress    String?  @map("ip_address")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model MfaSetting {
+  userId        String  @id @map("user_id") @db.Uuid
+  recoveryCodes Json    @map("recovery_codes")
+  isEnabled     Boolean @default(false) @map("is_enabled")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("mfa_settings")
+}
+
+// -------------------------------------------------------------
+// I. AUDIT / OBSERVABILITY
+// -------------------------------------------------------------
+
+model AuditLog {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?         @map("actor_id") @db.Uuid
+  propertyId String?         @map("property_id") @db.Uuid
+  action     AuditActionType
+  entityType String          @map("entity_type")
+  entityId   String          @map("entity_id") @db.Uuid
+  before     Json?
+  after      Json?
+  reason     String?
+  source     String? // UI, API, JOB
+  ipAddress  String?         @map("ip_address")
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+
+  property Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+}
+
+model DomainEvent {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventName     String   @map("event_name")
+  payload       Json
+  correlationId String?  @map("correlation_id") @db.Uuid
+  occuredAt     DateTime @default(now()) @map("occured_at") @db.Timestamptz()
+
+  @@map("domain_events")
+}
+
+model BackgroundJobLog {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId      String    @map("job_id")
+  jobName    String    @map("job_name")
+  queueName  String    @map("queue_name")
+  status     JobStatus
+  attempts   Int       @default(0)
+  error      String?
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz()
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz()
+
+  @@map("background_job_logs")
+}
