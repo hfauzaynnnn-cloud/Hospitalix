@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../../common/prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { Property, Organization, Prisma } from '@hospitalix/prisma';
 
@@ -35,12 +35,12 @@ export class TenantsService {
     });
 
     if (actorId) {
-      await this.audit.log({
+      await this.audit.recordEvent({
         actorId,
         action: 'CREATE',
         entityType: 'property',
         entityId: property.id,
-        after: property as unknown as Record<string, any>,
+        afterState: property as unknown as Record<string, unknown>,
       });
     }
 

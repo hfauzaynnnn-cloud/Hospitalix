@@ -57,5 +57,4 @@ describe('GuestsService (unit)', () => {
       }),
     );
   });
-}
-
+});

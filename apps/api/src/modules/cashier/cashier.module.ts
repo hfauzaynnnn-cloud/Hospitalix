@@ -8,6 +8,7 @@ import { CashierController } from './cashier.controller';
   imports: [PrismaModule, AuditModule],
   providers: [CashierService],
   controllers: [CashierController],
+  exports: [CashierService],
 })
 export class CashierModule {}
 

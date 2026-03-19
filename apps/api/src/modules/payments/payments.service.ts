@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { FoliosService } from '../folios/folios.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
-import { RefundPaymentDto } from './dto\refund-payment.dto';
+import { RefundPaymentDto } from './dto/refund-payment.dto';
 
 @Injectable()
 export class PaymentsService {
@@ -100,7 +100,7 @@ export class PaymentsService {
       throw new NotFoundException('Payment not found');
     }
 
-    if (params.dto.amount <= 0 || params.dto.amount > payment.amount) {
+    if (params.dto.amount <= 0 || params.dto.amount > Number(payment.amount)) {
       throw new BadRequestException('Invalid refund amount');
     }
 

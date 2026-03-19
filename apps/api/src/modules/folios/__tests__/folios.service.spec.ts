@@ -108,5 +108,4 @@ describe('FoliosService (unit)', () => {
       }),
     );
   });
-}
-
+});

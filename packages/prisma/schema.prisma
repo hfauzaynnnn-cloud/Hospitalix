@@ -1,172 +1,3 @@
-generator client {
-  provider = "prisma-client-js"
-}
-
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
-}
-
-model Organization {
-  id        String      @id @db.VarChar(36)
-  name      String      @db.VarChar(100)
-  slug      String      @unique @db.VarChar(50)
-  createdAt DateTime    @default(now()) @db.Timestamptz(6)
-  updatedAt DateTime    @default(now()) @updatedAt @db.Timestamptz(6)
-  properties Property[]
-  roles      Role[]
-}
-
-model Property {
-  id                 String             @id @db.VarChar(36)
-  organizationId     String             @db.VarChar(36)
-  name               String             @db.VarChar(100)
-  timezone           String             @default("UTC") @db.VarChar(50)
-  currency           String             @default("USD") @db.VarChar(3)
-  status             PropertyStatus     @default(onboarding)
-  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
-  updatedAt          DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
-  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  settings           PropertySettings?
-  businessDateControl BusinessDateControl?
-  userAccess         UserPropertyAccess[]
-
-  @@index([organizationId], map: "idx_properties_org_id")
-}
-
-model PropertySettings {
-  propertyId        String   @id @db.VarChar(36)
-  checkinTime       String   @default("14:00:00") @db.Time
-  checkoutTime      String   @default("11:00:00") @db.Time
-  nightAuditTime    String   @default("03:00:00") @db.Time
-  autoAssignRooms   Boolean  @default(false)
-  allowOverbookingPct Decimal @default(0.00) @db.Decimal(5, 2)
-  taxInclusivePricing Boolean @default(false)
-
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-}
-
-model BusinessDateControl {
-  propertyId        String          @id @db.VarChar(36)
-  currentBusinessDate DateTime      @db.Date
-  auditStatus       AuditStatus     @default(open)
-  lastAuditRun      DateTime?       @db.Timestamptz(6)
-
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-}
-
-model User {
-  id              String             @id @db.VarChar(36)
-  email           String             @unique @db.VarChar(255)
-  passwordHash    String?            @db.VarChar(255)
-  twoFactorSecret String?            @db.VarChar(255)
-  is2faEnabled    Boolean            @default(false)
-  status          UserStatus         @default(pending)
-  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
-  updatedAt       DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
-
-  propertyAccess  UserPropertyAccess[]
-  sessions        Session[]
-  domainEvents    DomainEvent[]      @relation("ActorEvents")
-}
-
-model Role {
-  id             String            @id @db.VarChar(36)
-  name           String            @db.VarChar(50)
-  isSystem       Boolean           @default(false)
-  organizationId String?           @db.VarChar(36)
-
-  organization   Organization?     @relation(fields: [organizationId], references: [id])
-  permissions    RolePermission[]
-  userAccess     UserPropertyAccess[]
-}
-
-model RolePermission {
-  roleId        String       @db.VarChar(36)
-  permissionKey String       @db.VarChar(100)
-
-  role          Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
-
-  @@id([roleId, permissionKey])
-}
-
-model UserPropertyAccess {
-  userId     String   @db.VarChar(36)
-  propertyId String   @db.VarChar(36)
-  roleId     String?  @db.VarChar(36)
-
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  role       Role?    @relation(fields: [roleId], references: [id])
-
-  @@id([userId, propertyId])
-  @@index([propertyId], map: "idx_user_access_prop")
-}
-
-model Session {
-  id           String   @id @db.VarChar(36)
-  userId       String   @db.VarChar(36)
-  createdAt    DateTime @default(now()) @db.Timestamptz(6)
-  expiresAt    DateTime @db.Timestamptz(6)
-  revokedAt    DateTime? @db.Timestamptz(6)
-
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model DomainEvent {
-  id          String   @id @db.VarChar(36)
-  actorId     String?  @db.VarChar(36)
-  propertyId  String?  @db.VarChar(36)
-  action      String   @db.VarChar(100)
-  entityType  String   @db.VarChar(50)
-  entityId    String   @db.VarChar(36)
-  beforeState Json?
-  afterState  Json?
-  ipAddress   String?  @db.VarChar(45)
-  createdAt   DateTime @default(now()) @db.Timestamptz(6)
-
-  actor       User?    @relation("ActorEvents", fields: [actorId], references: [id])
-}
-
-model QueueJob {
-  id             String   @id @db.VarChar(64)
-  queueName      String   @db.VarChar(50)
-  jobName        String   @db.VarChar(100)
-  propertyId     String?  @db.VarChar(36)
-  idempotencyKey String?  @unique @db.VarChar(255)
-  payload        Json
-  status         JobStatus @default(pending)
-  attempts       Int      @default(0)
-  lastError      String?  @db.Text
-  createdAt      DateTime @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-}
-
-enum PropertyStatus {
-  active
-  inactive
-  onboarding
-}
-
-enum AuditStatus {
-  open
-  in_progress
-  closed
-}
-
-enum UserStatus {
-  active
-  suspended
-  pending
-}
-
-enum JobStatus {
-  pending
-  processing
-  completed
-  failed
-}
-
 // =============================================================
 // HOSPITALIX — Foundation Prisma Schema
 // =============================================================
@@ -256,6 +87,26 @@ model Property {
   taxConfigurations TaxConfiguration[]
   userAccess        UserPropertyAccess[]
   auditLogs         AuditLog[]
+  nightAuditRuns    NightAuditRun[]
+  guestProfiles     GuestProfile[]
+  guestNotes        GuestNote[]
+  guestBlacklists   GuestBlacklist[]
+  companyAccounts   CompanyAccount[]
+  travelAgents      TravelAgent[]
+  roomTypes         RoomType[]
+  rooms             Room[]
+  ratePlans         RatePlan[]
+  reservations      Reservation[]
+  reservationNotes  ReservationNote[]
+  folios            Folio[]
+  paymentMethods    PaymentMethod[]
+  payments          Payment[]
+  invoices          Invoice[]
+  cashierShifts     CashierShift[]
+  channels          Channel[]
+  channelRawPayloads ChannelRawPayload[]
+  housekeepingTasks  HousekeepingTask[]
+  notificationLogs   NotificationLog[]
 
   @@index([organizationId], name: "idx_properties_org_id")
   @@map("properties")
@@ -278,8 +129,15 @@ model PropertySetting {
 model BusinessDateControl {
   propertyId          String    @id @map("property_id") @db.Uuid
   currentBusinessDate DateTime  @map("current_business_date") @db.Date
-  auditStatus         String    @default("open") @map("audit_status") // open, in_progress, closed
+  auditStatus         String    @default("open") @map("audit_status") // open, precheck_pending, posting_in_progress, validation_failed, reconciliation_pending, completed, locked
+  isLocked            Boolean   @default(false) @map("is_locked")
+  openedAt            DateTime? @map("opened_at") @db.Timestamptz()
+  closedAt            DateTime? @map("closed_at") @db.Timestamptz()
+  openedByUserId      String?   @map("opened_by_user_id") @db.Uuid
+  closedByUserId      String?   @map("closed_by_user_id") @db.Uuid
+  lastAuditRunId      String?   @map("last_audit_run_id") @db.Uuid
   lastAuditRun        DateTime? @map("last_audit_run") @db.Timestamptz()
+  notes               String?   @db.Text
 
   property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
@@ -331,6 +189,7 @@ model User {
   propertyAccess    UserPropertyAccess[]
   sessions          Session[]
   mfaSettings       MfaSetting?
+  cashierShifts     CashierShift[]
 
   @@index([email], name: "idx_users_email")
   @@map("users")
@@ -426,7 +285,7 @@ model AuditLog {
   id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   actorId    String?         @map("actor_id") @db.Uuid
   propertyId String?         @map("property_id") @db.Uuid
-  action     AuditActionType
+  action     String          @db.VarChar(100)
   entityType String          @map("entity_type")
   entityId   String          @map("entity_id") @db.Uuid
   before     Json?
@@ -497,7 +356,7 @@ model GuestProfile {
 model GuestContact {
   id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   guestId       String       @map("guest_id") @db.Uuid
-  type          GuestContactType @db.VarChar(20)
+  type          GuestContactType
   value         String       @db.VarChar(255)
   isPrimary     Boolean      @default(false) @map("is_primary")
 
@@ -599,6 +458,282 @@ model TravelAgent {
 }
 
 // -------------------------------------------------------------
+// C. INVENTORY & RATES
+// -------------------------------------------------------------
+
+model RoomType {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId    String   @map("property_id") @db.Uuid
+  code          String   @db.VarChar(20)
+  name          String   @db.VarChar(100)
+  description   String?  @db.Text
+  baseOccupancy Int      @default(2) @map("base_occupancy")
+  maxOccupancy  Int      @default(2) @map("max_occupancy")
+  maxAdults     Int      @default(2) @map("max_adults")
+  maxChildren   Int      @default(1) @map("max_children")
+  baseRate      Decimal  @default(0) @map("base_rate") @db.Decimal(12, 2)
+  extraAdultRate Decimal @default(0) @map("extra_adult_rate") @db.Decimal(12, 2)
+  extraChildRate Decimal @default(0) @map("extra_child_rate") @db.Decimal(12, 2)
+  isActive      Boolean  @default(true) @map("is_active")
+  sortOrder     Int      @default(0) @map("sort_order")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  property         Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  rooms            Room[]
+  ratePlanRates    RatePlanRate[]
+  rateOverrides    RateOverride[]
+  restrictions     Restriction[]
+  reservationRooms ReservationRoom[]
+  channelMappings  ChannelRoomMapping[]
+
+  @@unique([propertyId, code], name: "uq_room_type_property_code")
+  @@map("room_types")
+}
+
+enum RoomStatus {
+  clean
+  dirty
+  inspected
+  pickup
+  out_of_service
+  out_of_order
+  do_not_disturb
+  sleep_out
+}
+
+model Room {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId String     @map("property_id") @db.Uuid
+  roomTypeId String     @map("room_type_id") @db.Uuid
+  number     String     @db.VarChar(20)
+  floor      String?    @db.VarChar(20)
+  zone       String?    @db.VarChar(50)
+  wing       String?    @db.VarChar(50)
+  features   String[]   @default([])
+  notes      String?    @db.Text
+  status     RoomStatus @default(clean)
+  isActive   Boolean    @default(true) @map("is_active")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+
+  property  Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  roomType  RoomType   @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  blocks    RoomBlock[]
+  housekeepingTasks HousekeepingTask[]
+  assignments RoomAssignment[]
+  movesFrom   RoomMove[] @relation("RoomMoveFrom")
+  movesTo     RoomMove[] @relation("RoomMoveTo")
+
+  @@unique([propertyId, number], name: "uq_room_property_number")
+  @@map("rooms")
+}
+
+enum BlockType {
+  maintenance
+  out_of_order
+  out_of_service
+  out_of_inventory
+  owner_block
+  event_block
+  temporary_closure
+}
+
+model RoomBlock {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  roomId        String    @map("room_id") @db.Uuid
+  startDate     DateTime  @map("start_date") @db.Date
+  endDate       DateTime  @map("end_date") @db.Date
+  blockType     BlockType @map("block_type")
+  reason        String?   @db.Text
+  notes         String?   @db.Text
+  expectedReturn DateTime? @map("expected_return") @db.Date
+  isActive      Boolean   @default(true) @map("is_active")
+  createdByUserId String? @map("created_by_user_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, startDate, endDate], name: "idx_room_block_dates")
+  @@map("room_blocks")
+}
+
+enum AssignmentStatus {
+  preassigned
+  assigned
+  checked_in_room
+  moved
+  released
+}
+
+model RoomAssignment {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId        String           @map("property_id") @db.Uuid
+  reservationRoomId String           @map("reservation_room_id") @db.Uuid
+  roomId            String           @map("room_id") @db.Uuid
+  status            AssignmentStatus @default(preassigned)
+  assignedAt        DateTime         @default(now()) @map("assigned_at") @db.Timestamptz()
+  assignedByUserId  String?          @map("assigned_by_user_id") @db.Uuid
+  releasedAt        DateTime?        @map("released_at") @db.Timestamptz()
+  releaseReason     String?          @map("release_reason") @db.VarChar(100)
+  isCurrentAssignment Boolean        @default(true) @map("is_current_assignment")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([reservationRoomId, isCurrentAssignment], name: "idx_assignment_current")
+  @@index([roomId, isCurrentAssignment], name: "idx_assignment_room_current")
+  @@map("room_assignments")
+}
+
+model RoomMove {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId        String   @map("property_id") @db.Uuid
+  reservationRoomId String   @map("reservation_room_id") @db.Uuid
+  fromRoomId        String   @map("from_room_id") @db.Uuid
+  toRoomId          String   @map("to_room_id") @db.Uuid
+  reason            String?  @db.VarChar(255)
+  wasCheckedIn      Boolean  @default(false) @map("was_checked_in")
+  rateImpactReview  Boolean  @default(false) @map("rate_impact_review")
+  movedByUserId     String?  @map("moved_by_user_id") @db.Uuid
+  movedAt           DateTime @default(now()) @map("moved_at") @db.Timestamptz()
+
+  fromRoom Room @relation("RoomMoveFrom", fields: [fromRoomId], references: [id], onDelete: Cascade)
+  toRoom   Room @relation("RoomMoveTo", fields: [toRoomId], references: [id], onDelete: Cascade)
+
+  @@index([reservationRoomId], name: "idx_room_move_res_room")
+  @@map("room_moves")
+}
+
+enum InventoryBlockType {
+  stop_sell
+  allotment_reduction
+  owner_block
+  maintenance_block
+  event_block
+  temporary_closure
+}
+
+model InventoryBlock {
+  id              String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId      String             @map("property_id") @db.Uuid
+  roomTypeId      String?            @map("room_type_id") @db.Uuid
+  blockType       InventoryBlockType @map("block_type")
+  name            String             @db.VarChar(100)
+  startDate       DateTime           @map("start_date") @db.Date
+  endDate         DateTime           @map("end_date") @db.Date
+  quantity        Int                @default(0)
+  reason          String?            @db.Text
+  notes           String?            @db.Text
+  isActive        Boolean            @default(true) @map("is_active")
+  createdByUserId String?            @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([propertyId, startDate, endDate], name: "idx_inv_block_dates")
+  @@map("inventory_blocks")
+}
+
+enum OverbookingMode {
+  none
+  fixed_buffer
+  percentage_buffer
+}
+
+model InventoryStrategy {
+  propertyId                    String          @id @map("property_id") @db.Uuid
+  roomAssignmentRequiredAtCheckin Boolean       @default(true) @map("room_assignment_required_at_checkin")
+  autoAssignOnCheckin           Boolean         @default(false) @map("auto_assign_on_checkin")
+  allowPreAssignment            Boolean         @default(true) @map("allow_pre_assignment")
+  allowRoomMovesAfterCheckin    Boolean         @default(true) @map("allow_room_moves_after_checkin")
+  housekeepingEnforcement       Boolean         @default(true) @map("housekeeping_enforcement")
+  overbookingMode               OverbookingMode @default(none) @map("overbooking_mode")
+  overbookingBuffer             Int             @default(0) @map("overbooking_buffer")
+  overbookingBufferPct          Decimal         @default(0) @map("overbooking_buffer_pct") @db.Decimal(5,2)
+  tentativeConsumesInventory    Boolean         @default(false) @map("tentative_consumes_inventory")
+  holdConsumesInventory         Boolean         @default(false) @map("hold_consumes_inventory")
+  updatedAt                     DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("inventory_strategies")
+}
+
+model RatePlan {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId            String   @map("property_id") @db.Uuid
+  code                  String   @db.VarChar(20)
+  name                  String   @db.VarChar(100)
+  description           String?  @db.Text
+  mealPlan              String?  @map("meal_plan") @db.VarChar(10) // ro, bb, hb, fb, ai
+  isActive              Boolean  @default(true) @map("is_active")
+  isChannelPublishable  Boolean  @default(false) @map("is_channel_publishable")
+  cancellationPolicy    Json?    @map("cancellation_policy")
+  derivedFromPlanId     String?  @map("derived_from_plan_id") @db.Uuid
+  derivedAdjustmentPct  Decimal? @map("derived_adjustment_pct") @db.Decimal(5, 2)
+  derivedAdjustmentAbs  Decimal? @map("derived_adjustment_abs") @db.Decimal(12, 2)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  property         Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  derivedFromPlan  RatePlan?     @relation("DerivedRatePlans", fields: [derivedFromPlanId], references: [id], onDelete: SetNull)
+  derivedPlans     RatePlan[]    @relation("DerivedRatePlans")
+  rates            RatePlanRate[]
+  overrides        RateOverride[]
+  restrictions     Restriction[]
+  channelMappings  ChannelRatePlanMapping[]
+
+  @@unique([propertyId, code], name: "uq_rate_plan_property_code")
+  @@map("rate_plans")
+}
+
+model RatePlanRate {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ratePlanId String  @map("rate_plan_id") @db.Uuid
+  roomTypeId String  @map("room_type_id") @db.Uuid
+  amount     Decimal @db.Decimal(12, 2)
+  currency   String  @default("USD") @db.VarChar(3)
+
+  ratePlan RatePlan @relation(fields: [ratePlanId], references: [id], onDelete: Cascade)
+  roomType RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([ratePlanId, roomTypeId], name: "uq_rate_plan_room_type")
+  @@map("rate_plan_rates")
+}
+
+model RateOverride {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId String   @map("property_id") @db.Uuid
+  ratePlanId String   @map("rate_plan_id") @db.Uuid
+  roomTypeId String   @map("room_type_id") @db.Uuid
+  date       DateTime @db.Date
+  amount     Decimal  @db.Decimal(12, 2)
+  reason     String?  @db.VarChar(255)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  ratePlan RatePlan @relation(fields: [ratePlanId], references: [id], onDelete: Cascade)
+  roomType RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([ratePlanId, roomTypeId, date], name: "uq_rate_override_plan_type_date")
+  @@index([propertyId, date])
+  @@map("rate_overrides")
+}
+
+model Restriction {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId  String   @map("property_id") @db.Uuid
+  ratePlanId  String?  @map("rate_plan_id") @db.Uuid
+  roomTypeId  String?  @map("room_type_id") @db.Uuid
+  date        DateTime @db.Date
+  stopSell    Boolean  @default(false) @map("stop_sell")
+  closedToArrival Boolean @default(false) @map("closed_to_arrival")
+  closedToDeparture Boolean @default(false) @map("closed_to_departure")
+  minLos      Int?     @map("min_los")
+  maxLos      Int?     @map("max_los")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  ratePlan RatePlan? @relation(fields: [ratePlanId], references: [id], onDelete: Cascade)
+  roomType RoomType? @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, ratePlanId, roomTypeId, date], name: "uq_restriction_plan_type_date")
+  @@index([propertyId, date])
+  @@map("restrictions")
+}
+
+// -------------------------------------------------------------
 // RESERVATIONS & STAYS
 // -------------------------------------------------------------
 
@@ -625,16 +760,17 @@ model Reservation {
   channelId         String?            @map("channel_id") @db.Uuid
   externalReference String?            @map("external_reference") @db.VarChar(100)
 
-  property          Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  guestProfile      GuestProfile       @relation(fields: [guestProfileId], references: [id], onDelete: Cascade)
-  rooms             ReservationRoom[]
-  dailyRates        ReservationDailyRate[]
-  guests            ReservationGuest[]
-  statusHistory     ReservationStatusHistory[]
-  notes             ReservationNote[]
-  specialRequests   SpecialRequest[]
-  sourceMetadata    ReservationSourceMetadata?
-  stayRecord        StayRecord?
+  property              Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  guestProfile          GuestProfile       @relation(fields: [guestProfileId], references: [id], onDelete: Cascade)
+  rooms                 ReservationRoom[]
+  guests                ReservationGuest[]
+  statusHistory         ReservationStatusHistory[]
+  notes                 ReservationNote[]
+  specialRequests       SpecialRequest[]
+  sourceMetadata        ReservationSourceMetadata?
+  stayRecord            StayRecord?
+  folios                Folio[]
+  channelReservationLinks ChannelReservationLink[]
 
   @@index([propertyId, arrivalDate, departureDate], name: "idx_res_dates")
   @@map("reservations")
@@ -651,6 +787,8 @@ model ReservationRoom {
   currency       String      @db.VarChar(3)
 
   reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  roomType       RoomType    @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  dailyRates     ReservationDailyRate[]
 
   @@map("reservation_rooms")
 }
@@ -732,7 +870,7 @@ model SpecialRequest {
 
 model StayRecord {
   id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  reservationId  String       @map("reservation_id") @db.Uuid
+  reservationId  String       @unique @map("reservation_id") @db.Uuid
   roomId         String?      @map("room_id") @db.Uuid
   status         String       @db.VarChar(20) // planned, in_house, checked_out, no_show
   checkedInAt    DateTime?    @map("checked_in_at") @db.Timestamptz()
@@ -766,6 +904,7 @@ model Folio {
   windows       FolioWindow[]
   postings      FolioPosting[]
   invoices      Invoice[]
+  payments      Payment[]
 
   @@map("folios")
 }
@@ -776,6 +915,7 @@ model FolioWindow {
   name     String @db.VarChar(50)
 
   folio    Folio  @relation(fields: [folioId], references: [id], onDelete: Cascade)
+  postings FolioPosting[]
 
   @@map("folio_windows")
 }
@@ -791,7 +931,7 @@ model FolioPosting {
   id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   folioId     String      @map("folio_id") @db.Uuid
   windowId    String?     @map("window_id") @db.Uuid
-  type        PostingType @db.VarChar(20)
+  type        PostingType
   code        String      @db.VarChar(50)
   amount      Decimal     @db.Decimal(12, 2)
   reference   String?     @db.VarChar(255)
@@ -802,7 +942,7 @@ model FolioPosting {
   parentPostingId String? @map("parent_posting_id") @db.Uuid
 
   folio       Folio       @relation(fields: [folioId], references: [id], onDelete: Cascade)
-  window      FolioWindow @relation(fields: [windowId], references: [id], onDelete: SetNull)
+  window      FolioWindow? @relation(fields: [windowId], references: [id], onDelete: SetNull)
 
   @@index([businessDate], name: "idx_postings_business_date")
   @@map("folio_postings")
@@ -816,6 +956,7 @@ model PaymentMethod {
   isActive   Boolean  @default(true) @map("is_active")
 
   property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  payments   Payment[]
 
   @@unique([propertyId, code])
   @@map("payment_methods")
@@ -898,6 +1039,7 @@ model CashierShift {
 
   property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events     CashierEvent[]
 
   @@map("cashier_shifts")
 }
@@ -914,4 +1056,926 @@ model CashierEvent {
   @@map("cashier_events")
 }
 
+// -------------------------------------------------------------
+// NIGHT AUDIT
+// -------------------------------------------------------------
+
+enum NightAuditRunStatus {
+  pending
+  precheck_pending
+  precheck_done
+  posting_in_progress
+  posting_done
+  validation_failed
+  reconciliation_pending
+  completed
+  failed
+  rolled_back
+  locked
+}
+
+enum ValidationSeverity {
+  blocking
+  warning
+  info
+}
+
+enum ValidationItemStatus {
+  open
+  acknowledged
+  overridden
+  auto_resolved
+}
+
+model NightAuditRun {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId         String              @map("property_id") @db.Uuid
+  businessDate       DateTime            @map("business_date") @db.Date
+  status             NightAuditRunStatus @default(pending)
+  startedAt          DateTime            @default(now()) @map("started_at") @db.Timestamptz()
+  finishedAt         DateTime?           @map("finished_at") @db.Timestamptz()
+  startedByUserId    String?             @map("started_by_user_id") @db.Uuid
+  completedByUserId  String?             @map("completed_by_user_id") @db.Uuid
+
+  // Posting summary
+  roomPostings       Int                 @default(0) @map("room_postings")
+  packagePostings    Int                 @default(0) @map("package_postings")
+  taxPostings        Int                 @default(0) @map("tax_postings")
+  noShowsMarked      Int                 @default(0) @map("no_shows_marked")
+  totalRoomRevenue   Decimal             @default(0) @db.Decimal(12, 2) @map("total_room_revenue")
+  totalPackageRevenue Decimal            @default(0) @db.Decimal(12, 2) @map("total_package_revenue")
+  totalTaxAmount     Decimal             @default(0) @db.Decimal(12, 2) @map("total_tax_amount")
+  totalCharges       Decimal             @default(0) @db.Decimal(12, 2) @map("total_charges")
+  reservationsProcessed Int              @default(0) @map("reservations_processed")
+  reservationsSkipped   Int              @default(0) @map("reservations_skipped")
+  foliosUpdated      Int                 @default(0) @map("folios_updated")
+
+  // Validation summary
+  blockingCount      Int                 @default(0) @map("blocking_count")
+  warningCount       Int                 @default(0) @map("warning_count")
+  infoCount          Int                 @default(0) @map("info_count")
+
+  // Error / retry
+  errorMessage       String?             @map("error_message") @db.Text
+  retryOfRunId       String?             @map("retry_of_run_id") @db.Uuid
+  summaryJson        Json?               @map("summary_json")
+
+  property           Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  warnings           NightAuditRunWarning[]
+  validationItems    NightAuditValidationItem[]
+  postingLinks       NightAuditPostingLink[]
+  stepLogs           NightAuditStepLog[]
+
+  @@unique([propertyId, businessDate], name: "uq_audit_run_prop_date")
+  @@index([propertyId, businessDate])
+  @@map("night_audit_runs")
+}
+
+model NightAuditRunWarning {
+  id        String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId     String @map("run_id") @db.Uuid
+  type      String @db.VarChar(50)
+  entityId  String @map("entity_id") @db.VarChar(100)
+  message   String @db.VarChar(500)
+
+  run       NightAuditRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@map("night_audit_run_warnings")
+}
+
+model NightAuditValidationItem {
+  id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId          String               @map("run_id") @db.Uuid
+  severity       ValidationSeverity
+  category       String               @db.VarChar(50) // unassigned_room, departure_not_checked_out, open_balance, etc.
+  entityType     String               @map("entity_type") @db.VarChar(50) // reservation, folio, room, channel_conflict
+  entityId       String               @map("entity_id") @db.VarChar(100)
+  message        String               @db.VarChar(500)
+  status         ValidationItemStatus @default(open)
+  acknowledgedBy String?              @map("acknowledged_by") @db.Uuid
+  acknowledgedAt DateTime?            @map("acknowledged_at") @db.Timestamptz()
+  overrideReason String?              @map("override_reason") @db.Text
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz()
+
+  run            NightAuditRun        @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, severity])
+  @@map("night_audit_validation_items")
+}
+
+model NightAuditPostingLink {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId          String        @map("run_id") @db.Uuid
+  reservationId  String        @map("reservation_id") @db.Uuid
+  folioId        String        @map("folio_id") @db.Uuid
+  postingId      String        @map("posting_id") @db.Uuid
+  postingType    String        @map("posting_type") @db.VarChar(30) // room_revenue, package_revenue, tax, no_show_fee
+  amount         Decimal       @db.Decimal(12, 2)
+  businessDate   DateTime      @map("business_date") @db.Date
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+
+  run            NightAuditRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, reservationId])
+  @@index([businessDate])
+  @@map("night_audit_posting_links")
+}
+
+model NightAuditStepLog {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId       String        @map("run_id") @db.Uuid
+  stepName    String        @map("step_name") @db.VarChar(50) // precheck, posting, no_show, reconciliation, roll_forward
+  status      String        @db.VarChar(20) // started, completed, failed, skipped
+  startedAt   DateTime      @default(now()) @map("started_at") @db.Timestamptz()
+  completedAt DateTime?     @map("completed_at") @db.Timestamptz()
+  details     Json?
+  error       String?       @db.Text
+
+  run         NightAuditRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@map("night_audit_step_logs")
+}
+
+model NightAuditStrategy {
+  propertyId                  String   @id @map("property_id") @db.Uuid
+  autoPostRoomCharges         Boolean  @default(true)  @map("auto_post_room_charges")
+  autoPostPackageCharges      Boolean  @default(true)  @map("auto_post_package_charges")
+  requireZeroBlockingItems    Boolean  @default(true)  @map("require_zero_blocking_items")
+  allowWarningOnlyCompletion  Boolean  @default(true)  @map("allow_warning_only_completion")
+  requireRoomAssignment       Boolean  @default(false) @map("require_room_assignment")
+  blockOnUnresolvedConflicts  Boolean  @default(false) @map("block_on_unresolved_conflicts")
+  autoRollForward             Boolean  @default(true)  @map("auto_roll_forward")
+  autoRunEnabled              Boolean  @default(false) @map("auto_run_enabled")
+  checkoutCutoffHour          Int?     @map("checkout_cutoff_hour")
+  postNoShowFee               Boolean  @default(true)  @map("post_no_show_fee")
+  createdAt                   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt                   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("night_audit_strategies")
+}
+
+// -------------------------------------------------------------
+// CHANNEL MANAGER
+// -------------------------------------------------------------
+
+enum ChannelCode {
+  BOOKING_COM
+  EXPEDIA
+  AGODA
+  AIRBNB
+  FAKE
+  CUSTOM
+}
+
+enum ChannelStatus {
+  ACTIVE
+  INACTIVE
+  ERROR
+  SUSPENDED
+}
+
+enum SyncDirection {
+  PUSH
+  PULL
+}
+
+enum SyncJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum RawPayloadStatus {
+  RECEIVED
+  PROCESSING
+  IMPORTED
+  DUPLICATE
+  MISSING_MAPPING
+  FAILED
+}
+
+enum ChannelConflictStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+  AUTO_RESOLVED
+}
+
+enum ChannelConflictType {
+  UNMAPPED_ROOM_TYPE
+  UNMAPPED_RATE_PLAN
+  OVERBOOKED_AFTER_INBOUND
+  MODIFICATION_CONFLICT
+  CANCELLATION_AFTER_CHECKOUT
+  STALE_UPDATE
+  DUPLICATE_RESERVATION
+  PAYLOAD_VALIDATION
+}
+
+enum ChannelEventType {
+  RESERVATION_NEW
+  RESERVATION_MODIFY
+  RESERVATION_CANCEL
+  WEBHOOK_RECEIVED
+  POLL_FETCHED
+  INVENTORY_PUSH
+  RATE_PUSH
+  RESTRICTION_PUSH
+}
+
+model Channel {
+  id                    String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId            String        @map("property_id") @db.Uuid
+  channelCode           ChannelCode   @map("channel_code")
+  name                  String        @db.VarChar(100)
+  status                ChannelStatus @default(INACTIVE)
+  credentialsEncrypted  String?       @map("credentials_encrypted") @db.Text
+  externalPropertyId    String?       @map("external_property_id") @db.VarChar(200)
+  webhookSecret         String?       @map("webhook_secret") @db.VarChar(200)
+  syncEnabled           Boolean       @default(true) @map("sync_enabled")
+  lastSyncAt            DateTime?     @map("last_sync_at") @db.Timestamptz()
+  lastSuccessfulSyncAt  DateTime?     @map("last_successful_sync_at") @db.Timestamptz()
+  lastFailedSyncAt      DateTime?     @map("last_failed_sync_at") @db.Timestamptz()
+  lastFailedSyncError   String?       @map("last_failed_sync_error") @db.Text
+  healthStatus          String?       @map("health_status") @db.VarChar(20)
+  validationStatus      String?       @map("validation_status") @db.VarChar(20)
+  notes                 String?       @db.Text
+  warnings              String[]      @default([])
+  pullCursorTimestamp   DateTime?     @map("pull_cursor_timestamp") @db.Timestamptz()
+  taxInclusiveRates     Boolean       @default(false) @map("tax_inclusive_rates")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt             DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  property              Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  roomMappings          ChannelRoomMapping[]
+  ratePlanMappings      ChannelRatePlanMapping[]
+  syncLogs              ChannelSyncLog[]
+  rawPayloads           ChannelRawPayload[]
+  reservationLinks      ChannelReservationLink[]
+  conflicts             ChannelConflict[]
+  events                ChannelEvent[]
+
+  @@unique([propertyId, channelCode], name: "uq_channel_property_code")
+  @@map("channels")
+}
+
+model ChannelRoomMapping {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId          String    @map("channel_id") @db.Uuid
+  roomTypeId         String    @map("room_type_id") @db.Uuid
+  externalRoomId     String    @map("external_room_id") @db.VarChar(200)
+  externalRoomName   String?   @map("external_room_name") @db.VarChar(200)
+  pushAri            Boolean   @default(true) @map("push_ari")
+  isActive           Boolean   @default(true) @map("is_active")
+  validationStatus   String?   @map("validation_status") @db.VarChar(20)
+  notes              String?   @db.Text
+  lastVerifiedAt     DateTime? @map("last_verified_at") @db.Timestamptz()
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  channel            Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  roomType           RoomType  @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, roomTypeId], name: "uq_channel_room_mapping")
+  @@unique([channelId, externalRoomId], name: "uq_channel_ext_room")
+  @@map("channel_room_mappings")
+}
+
+model ChannelRatePlanMapping {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId             String    @map("channel_id") @db.Uuid
+  ratePlanId            String    @map("rate_plan_id") @db.Uuid
+  externalRatePlanId    String    @map("external_rate_plan_id") @db.VarChar(200)
+  externalRatePlanName  String?   @map("external_rate_plan_name") @db.VarChar(200)
+  pushAri               Boolean   @default(true) @map("push_ari")
+  isActive              Boolean   @default(true) @map("is_active")
+  taxInclusive          Boolean   @default(false) @map("tax_inclusive")
+  validationStatus      String?   @map("validation_status") @db.VarChar(20)
+  notes                 String?   @db.Text
+  lastVerifiedAt        DateTime? @map("last_verified_at") @db.Timestamptz()
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  channel               Channel   @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  ratePlan              RatePlan  @relation(fields: [ratePlanId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, ratePlanId], name: "uq_channel_rate_plan_mapping")
+  @@unique([channelId, externalRatePlanId], name: "uq_channel_ext_rate_plan")
+  @@map("channel_rate_plan_mappings")
+}
+
+model ChannelSyncLog {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId      String        @map("channel_id") @db.Uuid
+  direction      SyncDirection
+  syncType       String        @map("sync_type") @db.VarChar(50) // availability, rates, restrictions, full_ari
+  status         SyncJobStatus @default(PENDING)
+  payload        Json?
+  responseData   Json?         @map("response_data")
+  errorMessage   String?       @map("error_message") @db.Text
+  attempts       Int           @default(0)
+  startedAt      DateTime?     @map("started_at") @db.Timestamptz()
+  completedAt    DateTime?     @map("completed_at") @db.Timestamptz()
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+
+  channel        Channel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, createdAt], name: "idx_sync_log_channel_date")
+  @@map("channel_sync_logs")
+}
+
+model ChannelRawPayload {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId        String           @map("property_id") @db.Uuid
+  channelId         String?          @map("channel_id") @db.Uuid
+  channelCode       String           @map("channel_code") @db.VarChar(50)
+  externalBookingId String           @map("external_booking_id") @db.VarChar(200)
+  rawPayload        Json             @map("raw_payload")
+  status            RawPayloadStatus @default(RECEIVED)
+  errorMessage      String?          @map("error_message") @db.Text
+  reservationId     String?          @map("reservation_id") @db.Uuid
+  processedAt       DateTime?        @map("processed_at") @db.Timestamptz()
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+
+  property          Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  channel           Channel?         @relation(fields: [channelId], references: [id], onDelete: SetNull)
+
+  @@unique([channelCode, externalBookingId], name: "uq_raw_payload_ext_booking")
+  @@index([propertyId, status], name: "idx_raw_payload_property_status")
+  @@map("channel_raw_payloads")
+}
+
+model ChannelReservationLink {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId             String    @map("channel_id") @db.Uuid
+  reservationId         String    @map("reservation_id") @db.Uuid
+  externalReservationId String    @map("external_reservation_id") @db.VarChar(200)
+  channelCode           String    @map("channel_code") @db.VarChar(50)
+  externalStatus        String?   @map("external_status") @db.VarChar(50)
+  lastExternalPayload   Json?     @map("last_external_payload")
+  lastSyncedAt          DateTime? @map("last_synced_at") @db.Timestamptz()
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  channel               Channel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  reservation           Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, externalReservationId], name: "uq_channel_ext_reservation")
+  @@index([reservationId], name: "idx_channel_res_link_reservation")
+  @@map("channel_reservation_links")
+}
+
+model ChannelConflict {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId       String                @map("channel_id") @db.Uuid
+  propertyId      String                @map("property_id") @db.Uuid
+  conflictType    ChannelConflictType   @map("conflict_type")
+  status          ChannelConflictStatus @default(OPEN)
+  entityType      String                @map("entity_type") @db.VarChar(50)
+  entityId        String?               @map("entity_id") @db.Uuid
+  externalRef     String?               @map("external_ref") @db.VarChar(200)
+  description     String                @db.Text
+  details         Json?
+  resolution      String?               @db.Text
+  resolvedByUserId String?              @map("resolved_by_user_id") @db.Uuid
+  resolvedAt      DateTime?             @map("resolved_at") @db.Timestamptz()
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  channel         Channel               @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, status], name: "idx_channel_conflict_status")
+  @@index([propertyId, status], name: "idx_channel_conflict_prop_status")
+  @@map("channel_conflicts")
+}
+
+model ChannelEvent {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  channelId             String           @map("channel_id") @db.Uuid
+  propertyId            String           @map("property_id") @db.Uuid
+  eventType             ChannelEventType @map("event_type")
+  direction             SyncDirection
+  idempotencyKey        String?          @map("idempotency_key") @db.VarChar(500)
+  externalRef           String?          @map("external_ref") @db.VarChar(200)
+  requestPayload        Json?            @map("request_payload")
+  responsePayload       Json?            @map("response_payload")
+  status                String           @default("pending") @db.VarChar(20)
+  errorMessage          String?          @map("error_message") @db.Text
+  attemptNumber         Int              @default(1) @map("attempt_number")
+  syncLogId             String?          @map("sync_log_id") @db.Uuid
+  processedAt           DateTime?        @map("processed_at") @db.Timestamptz()
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+
+  channel               Channel          @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, idempotencyKey], name: "uq_channel_event_idempotency")
+  @@index([channelId, eventType, createdAt], name: "idx_channel_event_type_date")
+  @@index([propertyId, direction], name: "idx_channel_event_prop_dir")
+  @@map("channel_events")
+}
+
+// -------------------------------------------------------------
+// HOUSEKEEPING
+// -------------------------------------------------------------
+
+enum HousekeepingTaskStatus {
+  pending
+  assigned
+  in_progress
+  completed
+  inspected
+  inspection_failed
+  cancelled
+  skipped
+}
+
+enum HousekeepingTaskType {
+  departure_clean
+  checkout_clean
+  stayover_clean
+  deep_clean
+  inspection
+  turndown
+  extra_amenity_request
+  linen_refresh
+  minibar_check
+  lost_found_followup
+  blocked_room_clean
+  post_maintenance_clean
+  extra_bed_setup
+  baby_cot_setup
+  vip_amenity_placement
+  minibar_restock
+  guest_request
+  custom
+}
+
+enum HousekeepingTaskPriority {
+  low
+  normal
+  high
+  urgent
+}
+
+enum HousekeepingSourceTrigger {
+  checkout
+  room_move
+  night_audit
+  maintenance_completion
+  block_release
+  guest_request
+  manual
+  system
+}
+
+model HousekeepingTask {
+  id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId        String                  @map("property_id") @db.Uuid
+  roomId            String                  @map("room_id") @db.Uuid
+  businessDate      DateTime                @map("business_date") @db.Date
+  taskType          HousekeepingTaskType    @map("task_type")
+  status            HousekeepingTaskStatus  @default(pending)
+  priority          HousekeepingTaskPriority @default(normal)
+  assigneeUserId    String?                 @map("assignee_user_id") @db.Uuid
+  teamId            String?                 @map("team_id") @db.Uuid
+  sourceTrigger     HousekeepingSourceTrigger @default(manual) @map("source_trigger")
+  sourceEntityId    String?                 @map("source_entity_id") @db.Uuid
+  notes             String?                 @db.Text
+  internalComments  String?                 @map("internal_comments") @db.Text
+  isGuestFacing     Boolean                 @default(false) @map("is_guest_facing")
+  scheduledDate     DateTime                @map("scheduled_date") @db.Date
+  requestedAt       DateTime                @default(now()) @map("requested_at") @db.Timestamptz()
+  assignedAt        DateTime?               @map("assigned_at") @db.Timestamptz()
+  startedAt         DateTime?               @map("started_at") @db.Timestamptz()
+  completedAt       DateTime?               @map("completed_at") @db.Timestamptz()
+  inspectedAt       DateTime?               @map("inspected_at") @db.Timestamptz()
+  inspectedByUserId String?                 @map("inspected_by_user_id") @db.Uuid
+  inspectionNotes   String?                 @map("inspection_notes") @db.Text
+  inspectionPassed  Boolean?                @map("inspection_passed")
+  createdByUserId   String?                 @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  property          Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  room              Room                    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  comments          HousekeepingTaskComment[]
+
+  @@unique([propertyId, roomId, businessDate, taskType], name: "uq_hk_task_room_date_type")
+  @@index([propertyId, scheduledDate, status], name: "idx_hk_task_prop_date_status")
+  @@index([propertyId, businessDate, status], name: "idx_hk_task_prop_bd_status")
+  @@index([assigneeUserId, status], name: "idx_hk_task_assignee_status")
+  @@index([roomId, businessDate], name: "idx_hk_task_room_bd")
+  @@map("housekeeping_tasks")
+}
+
+model HousekeepingTaskComment {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  task      HousekeepingTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@map("housekeeping_task_comments")
+}
+
+model HousekeepingStrategy {
+  propertyId                        String   @id @map("property_id") @db.Uuid
+  inspectionRequiredBeforeReady     Boolean  @default(true) @map("inspection_required_before_ready")
+  autoGenerateDepartureClean        Boolean  @default(true) @map("auto_generate_departure_clean")
+  autoGenerateStayoverTasks         Boolean  @default(true) @map("auto_generate_stayover_tasks")
+  autoGeneratePostMaintenanceClean  Boolean  @default(true) @map("auto_generate_post_maintenance_clean")
+  allowCheckinCleanNotInspected     Boolean  @default(false) @map("allow_checkin_clean_not_inspected")
+  allowCheckinDirtyWithOverride     Boolean  @default(false) @map("allow_checkin_dirty_with_override")
+  dndSkipsCleaning                  Boolean  @default(true) @map("dnd_skips_cleaning")
+  sleepOutMarksDirty                Boolean  @default(false) @map("sleep_out_marks_dirty")
+  stayoverCleaningFrequencyDays     Int      @default(1) @map("stayover_cleaning_frequency_days")
+  linenReplacementFrequencyDays     Int      @default(3) @map("linen_replacement_frequency_days")
+  maintenanceAutoBlockMode          String   @default("prompt") @map("maintenance_auto_block_mode") @db.VarChar(20) // auto, prompt, manual
+  maintenanceRequiresVerification   Boolean  @default(true) @map("maintenance_requires_verification")
+  turndownEnabled                   Boolean  @default(false) @map("turndown_enabled")
+  createdAt                         DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt                         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("housekeeping_strategies")
+}
+
+// -------------------------------------------------------------
+// MAINTENANCE
+// -------------------------------------------------------------
+
+enum MaintenanceTicketStatus {
+  reported
+  acknowledged
+  in_progress
+  waiting_parts
+  resolved
+  verified
+  closed
+  cancelled
+}
+
+enum MaintenanceSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+enum MaintenanceCategory {
+  hvac
+  plumbing
+  electrical
+  furniture
+  bathroom
+  pest_control
+  painting
+  tv_internet
+  minibar_fridge
+  safety_security
+  other
+}
+
+model MaintenanceTicket {
+  id                  String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId          String                  @map("property_id") @db.Uuid
+  roomId              String?                 @map("room_id") @db.Uuid
+  areaDescription     String?                 @map("area_description") @db.VarChar(255)
+  category            MaintenanceCategory
+  severity            MaintenanceSeverity     @default(medium)
+  status              MaintenanceTicketStatus @default(reported)
+  issueDescription    String                  @map("issue_description") @db.Text
+  resolutionNotes     String?                 @map("resolution_notes") @db.Text
+  reportedByUserId    String                  @map("reported_by_user_id") @db.Uuid
+  assignedToUserId    String?                 @map("assigned_to_user_id") @db.Uuid
+  openedAt            DateTime                @default(now()) @map("opened_at") @db.Timestamptz()
+  acknowledgedAt      DateTime?               @map("acknowledged_at") @db.Timestamptz()
+  startedAt           DateTime?               @map("started_at") @db.Timestamptz()
+  resolvedAt          DateTime?               @map("resolved_at") @db.Timestamptz()
+  verifiedAt          DateTime?               @map("verified_at") @db.Timestamptz()
+  closedAt            DateTime?               @map("closed_at") @db.Timestamptz()
+  estimatedDowntimeHrs Decimal?               @map("estimated_downtime_hrs") @db.Decimal(6, 1)
+  actualDowntimeHrs   Decimal?                @map("actual_downtime_hrs") @db.Decimal(6, 1)
+  requiresRoomBlock   Boolean                 @default(false) @map("requires_room_block")
+  roomBlockId         String?                 @map("room_block_id") @db.Uuid
+  followUpTaskId      String?                 @map("follow_up_task_id") @db.Uuid
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  comments            MaintenanceTicketComment[]
+
+  @@index([propertyId, status], name: "idx_maint_ticket_prop_status")
+  @@index([roomId, status], name: "idx_maint_ticket_room_status")
+  @@map("maintenance_tickets")
+}
+
+model MaintenanceTicketComment {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketId  String   @map("ticket_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  ticket    MaintenanceTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("maintenance_ticket_comments")
+}
+
+// -------------------------------------------------------------
+// LOST & FOUND
+// -------------------------------------------------------------
+
+enum LostFoundStatus {
+  found
+  stored
+  claimed
+  disposed
+}
+
+model LostFoundItem {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId      String          @map("property_id") @db.Uuid
+  roomId          String?         @map("room_id") @db.Uuid
+  reservationId   String?         @map("reservation_id") @db.Uuid
+  description     String          @db.Text
+  dateFound       DateTime        @map("date_found") @db.Date
+  foundByUserId   String          @map("found_by_user_id") @db.Uuid
+  storageLocation String?         @map("storage_location") @db.VarChar(255)
+  status          LostFoundStatus @default(found)
+  claimNotes      String?         @map("claim_notes") @db.Text
+  claimedAt       DateTime?       @map("claimed_at") @db.Timestamptz()
+  claimedByName   String?         @map("claimed_by_name") @db.VarChar(255)
+  linkedTaskId    String?         @map("linked_task_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([propertyId, status], name: "idx_lost_found_prop_status")
+  @@index([roomId], name: "idx_lost_found_room")
+  @@map("lost_found_items")
+}
+
+// -------------------------------------------------------------
+// ROOM STATUS HISTORY
+// -------------------------------------------------------------
+
+model RoomStatusHistory {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  roomId         String   @map("room_id") @db.Uuid
+  propertyId     String   @map("property_id") @db.Uuid
+  fromStatus     String   @map("from_status") @db.VarChar(30)
+  toStatus       String   @map("to_status") @db.VarChar(30)
+  reason         String?  @db.VarChar(255)
+  changedByUserId String? @map("changed_by_user_id") @db.Uuid
+  changedAt      DateTime @default(now()) @map("changed_at") @db.Timestamptz()
+
+  @@index([roomId, changedAt], name: "idx_room_status_history_room")
+  @@index([propertyId, changedAt], name: "idx_room_status_history_prop")
+  @@map("room_status_history")
+}
+
+// -------------------------------------------------------------
+// NOTIFICATIONS
+// -------------------------------------------------------------
+
+enum NotificationChannel {
+  email
+  sms
+}
+
+enum NotificationStatus {
+  queued
+  sending
+  sent
+  failed
+}
+
+model NotificationLog {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId      String              @map("property_id") @db.Uuid
+  channel         NotificationChannel
+  templateKey     String              @map("template_key") @db.VarChar(100)
+  recipientEmail  String?             @map("recipient_email") @db.VarChar(255)
+  recipientPhone  String?             @map("recipient_phone") @db.VarChar(50)
+  subject         String?             @db.VarChar(500)
+  body            String?             @db.Text
+  context         Json?               @db.JsonB
+  status          NotificationStatus  @default(queued)
+  errorMessage    String?             @map("error_message") @db.Text
+  reservationId   String?             @map("reservation_id") @db.Uuid
+  triggeredBy     String?             @map("triggered_by") @db.VarChar(50)
+  sentAt          DateTime?           @map("sent_at") @db.Timestamptz()
+  createdByUserId String?             @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  property        Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, status], name: "idx_notif_log_prop_status")
+  @@index([reservationId], name: "idx_notif_log_reservation")
+  @@map("notification_logs")
+}
+
+// -------------------------------------------------------------
+// RATE ENGINE ENHANCEMENT
+// -------------------------------------------------------------
+
+enum SeasonalOverrideType {
+  fixed
+  percentage
+  amount_adjustment
+}
+
+model SeasonalOverride {
+  id           String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId   String               @map("property_id") @db.Uuid
+  name         String               @db.VarChar(100)
+  startDate    DateTime             @map("start_date") @db.Date
+  endDate      DateTime             @map("end_date") @db.Date
+  ratePlanId   String?              @map("rate_plan_id") @db.Uuid
+  roomTypeId   String?              @map("room_type_id") @db.Uuid
+  priority     Int                  @default(0)
+  overrideType SeasonalOverrideType @map("override_type")
+  value        Decimal              @db.Decimal(12, 2)
+  isActive     Boolean              @default(true) @map("is_active")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([propertyId, startDate, endDate], name: "idx_seasonal_override_dates")
+  @@map("seasonal_overrides")
+}
+
+enum LosDiscountType {
+  fixed_nightly
+  percentage
+}
+
+model LosRule {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId     String          @map("property_id") @db.Uuid
+  ratePlanId     String?         @map("rate_plan_id") @db.Uuid
+  minNights      Int             @map("min_nights")
+  maxNights      Int?            @map("max_nights")
+  discountType   LosDiscountType @map("discount_type")
+  value          Decimal         @db.Decimal(12, 2)
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([propertyId, ratePlanId], name: "idx_los_rule_prop_plan")
+  @@map("los_rules")
+}
+
+model OccupancyRule {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId      String   @map("property_id") @db.Uuid
+  roomTypeId      String?  @map("room_type_id") @db.Uuid
+  thresholdPct    Int      @map("threshold_pct")
+  adjustmentPct   Decimal  @map("adjustment_pct") @db.Decimal(5, 2)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([propertyId], name: "idx_occ_rule_prop")
+  @@map("occupancy_rules")
+}
+
+enum PackageCalcMode {
+  per_stay
+  per_night
+  per_person
+  per_person_per_night
+}
+
+model RatePackage {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId   String          @map("property_id") @db.Uuid
+  code         String          @db.VarChar(30)
+  name         String          @db.VarChar(100)
+  description  String?         @db.Text
+  calcMode     PackageCalcMode @map("calc_mode")
+  amount       Decimal         @db.Decimal(12, 2)
+  isActive     Boolean         @default(true) @map("is_active")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@unique([propertyId, code], name: "uq_rate_package_prop_code")
+  @@map("rate_packages")
+}
+
+model RateStrategy {
+  propertyId              String   @id @map("property_id") @db.Uuid
+  seasonalOverridesEnabled Boolean @default(true) @map("seasonal_overrides_enabled")
+  losPricingEnabled        Boolean @default(true) @map("los_pricing_enabled")
+  occupancyPricingEnabled  Boolean @default(true) @map("occupancy_pricing_enabled")
+  packagePricingEnabled    Boolean @default(true) @map("package_pricing_enabled")
+  derivedRatePlansEnabled  Boolean @default(true) @map("derived_rate_plans_enabled")
+  updatedAt                DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("rate_strategies")
+}
+
+// -------------------------------------------------------------
+// TAX ENGINE
+// -------------------------------------------------------------
+
+enum TaxCalcMode {
+  percentage
+  fixed
+  compound
+  tiered
+  per_night
+  per_person
+  per_stay
+}
+
+enum TaxPricingMode {
+  exclusive
+  inclusive
+}
+
+enum TaxRoundingMode {
+  per_line
+  on_total
+}
+
+model TaxRule {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId      String       @map("property_id") @db.Uuid
+  code            String       @db.VarChar(30)
+  name            String       @db.VarChar(100)
+  calcMode        TaxCalcMode  @map("calc_mode")
+  rate            Decimal      @default(0) @db.Decimal(8, 4)
+  fixedAmount     Decimal      @default(0) @map("fixed_amount") @db.Decimal(12, 2)
+  priority        Int          @default(0)
+  isCompound      Boolean      @default(false) @map("is_compound")
+  isActive        Boolean      @default(true) @map("is_active")
+  effectiveFrom   DateTime?    @map("effective_from") @db.Date
+  effectiveTo     DateTime?    @map("effective_to") @db.Date
+  appliesToCodes  String[]     @default([]) @map("applies_to_codes")
+  excludesCodes   String[]     @default([]) @map("excludes_codes")
+  roomTypeId      String?      @map("room_type_id") @db.Uuid
+  ratePlanId      String?      @map("rate_plan_id") @db.Uuid
+  minBase         Decimal?     @map("min_base") @db.Decimal(12, 2)
+  maxBase         Decimal?     @map("max_base") @db.Decimal(12, 2)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  brackets        TaxBracket[]
+
+  @@unique([propertyId, code], name: "uq_tax_rule_prop_code")
+  @@index([propertyId, isActive], name: "idx_tax_rule_prop_active")
+  @@map("tax_rules")
+}
+
+model TaxBracket {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taxRuleId   String   @map("tax_rule_id") @db.Uuid
+  minAmount   Decimal  @map("min_amount") @db.Decimal(12, 2)
+  maxAmount   Decimal? @map("max_amount") @db.Decimal(12, 2)
+  rate        Decimal  @db.Decimal(8, 4)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  taxRule     TaxRule  @relation(fields: [taxRuleId], references: [id], onDelete: Cascade)
+
+  @@index([taxRuleId], name: "idx_tax_bracket_rule")
+  @@map("tax_brackets")
+}
+
+model TaxStrategy {
+  propertyId           String         @id @map("property_id") @db.Uuid
+  taxEngineEnabled     Boolean        @default(true) @map("tax_engine_enabled")
+  defaultPricingMode   TaxPricingMode @default(exclusive) @map("default_pricing_mode")
+  roomRevenueTaxable   Boolean        @default(true) @map("room_revenue_taxable")
+  packagesTaxable      Boolean        @default(true) @map("packages_taxable")
+  servicesTaxable      Boolean        @default(true) @map("services_taxable")
+  roundingMode         TaxRoundingMode @default(per_line) @map("rounding_mode")
+  currencyPrecision    Int            @default(2) @map("currency_precision")
+  autoPostTaxToFolio   Boolean        @default(true) @map("auto_post_tax_to_folio")
+  taxExemptionEnabled  Boolean        @default(false) @map("tax_exemption_enabled")
+  updatedAt            DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@map("tax_strategies")
+}
+
+model TaxExemption {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  propertyId      String    @map("property_id") @db.Uuid
+  exemptionType   String    @map("exemption_type") @db.VarChar(30)
+  entityType      String    @map("entity_type") @db.VarChar(30)
+  entityId        String?   @map("entity_id") @db.Uuid
+  reason          String?   @db.VarChar(255)
+  certificateRef  String?   @map("certificate_ref") @db.VarChar(100)
+  validFrom       DateTime? @map("valid_from") @db.Date
+  validTo         DateTime? @map("valid_to") @db.Date
+  notes           String?   @db.Text
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@index([propertyId, entityType, entityId], name: "idx_tax_exemption_entity")
+  @@map("tax_exemptions")
+}
 

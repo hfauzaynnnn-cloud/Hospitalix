@@ -1,44 +1,3 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
-import { JwtService } from '@nestjs/jwt';
-import { UsersService } from '../users/users.service';
-
-@Injectable()
-export class AuthService {
-  constructor(
-    private readonly usersService: UsersService,
-    private readonly jwtService: JwtService,
-  ) {}
-
-  async validateUser(email: string, password: string) {
-    const user = await this.usersService.findByEmail(email);
-    if (!user || !user.passwordHash) {
-      throw new UnauthorizedException({
-        code: 'AUTH_001',
-        message: 'Invalid credentials',
-      });
-    }
-
-    const match = await bcrypt.compare(password, user.passwordHash);
-    if (!match) {
-      throw new UnauthorizedException({
-        code: 'AUTH_001',
-        message: 'Invalid credentials',
-      });
-    }
-
-    return user;
-  }
-
-  async login(email: string, password: string) {
-    const user = await this.validateUser(email, password);
-    const payload = { sub: user.id, email: user.email };
-    return {
-      accessToken: await this.jwtService.signAsync(payload),
-    };
-  }
-}
-
 import {
   Injectable,
   UnauthorizedException,
@@ -49,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import * as speakeasy from 'speakeasy';
 import * as QRCode from 'qrcode';
-import { PrismaService } from '../../common/prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { UserStatus } from '@hospitalix/prisma';
 
 export interface JwtPayload {

@@ -6,8 +6,9 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISSIONS_KEY } from '../decorators/require-permission.decorator';
-const RolePermissionMap: Record<string, string[]> = {}
-import { SystemRole } from '@hospitalix/prisma';
+
+const SUPER_ADMIN_ROLE = 'SUPER_ADMIN';
+const RolePermissionMap: Record<string, string[]> = {};
 
 @Injectable()
 export class RBACGuard implements CanActivate {
@@ -32,11 +33,11 @@ export class RBACGuard implements CanActivate {
     }
 
     // Super admin bypasses all permission checks
-    if (user.role === SystemRole.SUPER_ADMIN) {
+    if (user.role === SUPER_ADMIN_ROLE) {
       return true;
     }
 
-    const userPermissions = RolePermissionMap[user.role as SystemRole] || [];
+    const userPermissions = RolePermissionMap[user.role as string] || [];
     const hasAll = requiredPermissions.every((p) => userPermissions.includes(p));
 
     if (!hasAll) {

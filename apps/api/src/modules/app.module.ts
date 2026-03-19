@@ -15,6 +15,18 @@ import { PaymentsModule } from './payments/payments.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { CashierModule } from './cashier/cashier.module';
 import { NightAuditHooksModule } from './night-audit-hooks/night-audit-hooks.module';
+import { NightAuditModule } from './night-audit/night-audit.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { RatesModule } from './rates/rates.module';
+import { AvailabilityModule } from './availability/availability.module';
+import { RestrictionsModule } from './restrictions/restrictions.module';
+import { ChannelsModule } from './channels/channels.module';
+import { ReportingModule } from './reporting/reporting.module';
+import { HousekeepingModule } from './housekeeping/housekeeping.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { RateEngineModule } from './rate-engine/rate-engine.module';
+import { TaxEngineModule } from './tax-engine/tax-engine.module';
+import { InventoryAllocationModule } from './inventory-allocation/inventory-allocation.module';
 
 @Module({
   imports: [
@@ -42,6 +54,18 @@ import { NightAuditHooksModule } from './night-audit-hooks/night-audit-hooks.mod
     InvoicesModule,
     CashierModule,
     NightAuditHooksModule,
+    NightAuditModule,
+    InventoryModule,
+    RatesModule,
+    AvailabilityModule,
+    RestrictionsModule,
+    ChannelsModule,
+    ReportingModule,
+    HousekeepingModule,
+    NotificationsModule,
+    RateEngineModule,
+    TaxEngineModule,
+    InventoryAllocationModule,
   ],
 })
 export class AppModule {}

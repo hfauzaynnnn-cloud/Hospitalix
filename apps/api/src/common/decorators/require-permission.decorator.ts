@@ -37,13 +37,31 @@ export const Permissions = {
   // Housekeeping
   ASSIGN_HOUSEKEEPING: 'can_assign_housekeeping',
   UPDATE_HK_STATUS: 'can_update_hk_status',
+  VIEW_HOUSEKEEPING: 'housekeeping.view',
+  MANAGE_HOUSEKEEPING: 'housekeeping.manage',
+  INSPECT_HOUSEKEEPING: 'housekeeping.inspect',
+  OVERRIDE_ROOM_READINESS: 'room_readiness.override',
+
+  // Maintenance
+  VIEW_MAINTENANCE: 'maintenance.view',
+  MANAGE_MAINTENANCE: 'maintenance.manage',
+  VERIFY_MAINTENANCE: 'maintenance.verify',
+
+  // Lost & Found
+  MANAGE_LOST_FOUND: 'lost_found.manage',
 
   // Channels
   CONNECT_CHANNEL: 'can_connect_channel',
   DISCONNECT_CHANNEL: 'can_disconnect_channel',
 
+  // Night Audit
+  RUN_NIGHT_AUDIT: 'can_run_night_audit',
+  VIEW_NIGHT_AUDIT: 'can_view_night_audit',
+  OVERRIDE_NIGHT_AUDIT: 'can_override_night_audit',
+  MANAGE_BUSINESS_DATE: 'can_manage_business_date',
+  VIEW_RECONCILIATION: 'can_view_reconciliation',
+
   // Admin
   MANAGE_USERS: 'can_manage_users',
   MANAGE_PROPERTY_SETTINGS: 'can_manage_property_settings',
-  RUN_NIGHT_AUDIT: 'can_run_night_audit',
 } as const;

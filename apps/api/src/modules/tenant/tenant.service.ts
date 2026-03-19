@@ -31,7 +31,7 @@ export class TenantService {
         },
       });
 
-      await tx.propertySettings.create({
+      await tx.propertySetting.create({
         data: {
           propertyId: property.id,
         },

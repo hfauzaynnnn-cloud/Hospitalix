@@ -34,6 +34,7 @@ export class NightAuditHooksService {
         reference: `NIGHT_AUDIT:${params.businessDate.toISOString().slice(0, 10)}`,
       } as any,
       actorUserId: params.actorUserId,
+      businessDate: params.businessDate,
     });
 
     if (params.taxAmount > 0) {
@@ -49,6 +50,7 @@ export class NightAuditHooksService {
             .slice(0, 10)}`,
         } as any,
         actorUserId: params.actorUserId,
+        businessDate: params.businessDate,
       });
     }
 

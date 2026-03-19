@@ -35,5 +35,4 @@ describe('NightAuditHooksService (unit)', () => {
       }),
     );
   });
-}
-
+});

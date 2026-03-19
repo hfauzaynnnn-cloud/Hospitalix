@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { TaxEngineService } from '../tax-engine/tax-engine.service';
 import { PostFolioPostingDto, FolioPostingType } from './dto/post-charge.dto';
 
 @Injectable()
@@ -8,6 +9,7 @@ export class FoliosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly taxEngine?: TaxEngineService,
   ) {}
 
   async openFolioForReservation(params: {
@@ -55,6 +57,7 @@ export class FoliosService {
     propertyId: string;
     dto: PostFolioPostingDto;
     actorUserId: string;
+    businessDate?: Date;
   }) {
     const folio = await this.prisma.folio.findFirst({
       where: { id: params.folioId, propertyId: params.propertyId },
@@ -76,15 +79,16 @@ export class FoliosService {
           code: params.dto.code,
           amount,
           reference: params.dto.reference,
-          businessDate: new Date(),
+          businessDate: params.businessDate ?? new Date(),
         },
       });
 
+      const currentBalance = Number(folio.balance);
       const newBalance =
         params.dto.type === FolioPostingType.charge ||
         params.dto.type === FolioPostingType.refund
-          ? folio.balance + amount
-          : folio.balance - amount;
+          ? currentBalance + amount
+          : currentBalance - amount;
 
       await tx.folio.update({
         where: { id: folio.id },
@@ -107,6 +111,42 @@ export class FoliosService {
         amount,
       },
     });
+
+    // Auto-post tax lines for charge postings
+    if (
+      this.taxEngine &&
+      params.dto.type === FolioPostingType.charge &&
+      !params.dto.code.startsWith('TAX_')
+    ) {
+      try {
+        const taxBreakdown = await this.taxEngine.calculateTax({
+          propertyId: params.propertyId,
+          amount,
+          postingCode: params.dto.code,
+        });
+
+        if (taxBreakdown.totalTax > 0) {
+          for (const line of taxBreakdown.lines) {
+            if (line.taxAmount > 0) {
+              await this.postToFolio({
+                folioId: params.folioId,
+                propertyId: params.propertyId,
+                dto: {
+                  type: FolioPostingType.charge,
+                  code: `TAX_${line.taxCode}`,
+                  amount: line.taxAmount,
+                  reference: `TAX:${posting.id}:${line.taxCode}`,
+                },
+                actorUserId: params.actorUserId,
+                businessDate: params.businessDate,
+              });
+            }
+          }
+        }
+      } catch {
+        // Tax engine failures must not block the main posting
+      }
+    }
 
     return posting;
   }
@@ -137,7 +177,7 @@ export class FoliosService {
       throw new NotFoundException('Folio not found');
     }
 
-    const reversalAmount = posting.amount * -1;
+    const reversalAmount = Number(posting.amount) * -1;
 
     const reversal = await this.prisma.$transaction(async (tx) => {
       const rev = await tx.folioPosting.create({
@@ -157,7 +197,7 @@ export class FoliosService {
         data: { isVoid: true, voidedById: params.actorUserId },
       });
 
-      const newBalance = folio.balance + reversalAmount;
+      const newBalance = Number(folio.balance) + reversalAmount;
 
       await tx.folio.update({
         where: { id: folio.id },

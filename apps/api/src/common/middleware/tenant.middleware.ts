@@ -32,7 +32,7 @@ export class TenantMiddleware implements NestMiddleware {
     if (propertyId) {
       // Validate property exists
       const property = await this.prisma.property.findUnique({
-        where: { id: propertyId, deletedAt: null },
+        where: { id: propertyId },
         select: { id: true, organizationId: true, status: true },
       });
 

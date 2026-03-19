@@ -9,13 +9,3 @@ import { PrismaModule } from '../prisma/prisma.module';
   exports: [AuditService],
 })
 export class AuditModule {}
-
-import { Module } from '@nestjs/common';
-import { AuditService } from './audit.service';
-
-@Module({
-  providers: [AuditService],
-  controllers: [],
-  exports: [AuditService],
-})
-export class AuditModule {}

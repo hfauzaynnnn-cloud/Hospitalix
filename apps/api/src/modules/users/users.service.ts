@@ -1,40 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
-import { PrismaService } from '../prisma/prisma.service';
-
-export type UserStatus = 'active' | 'suspended' | 'pending';
-
-@Injectable()
-export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
-
-  findByEmail(email: string) {
-    return this.prisma.user.findUnique({ where: { email } });
-  }
-
-  findById(id: string) {
-    return this.prisma.user.findUnique({ where: { id } });
-  }
-
-  async createUser(input: {
-    email: string;
-    password: string;
-    status?: UserStatus;
-  }) {
-    const passwordHash = await bcrypt.hash(input.password, 10);
-    return this.prisma.user.create({
-      data: {
-        id: crypto.randomUUID(),
-        email: input.email,
-        passwordHash,
-        status: input.status ?? 'active',
-      },
-    });
-  }
-}
-
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
-import { PrismaService } from '../../common/prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { User, Prisma } from '@hospitalix/prisma';
 
@@ -60,12 +25,12 @@ export class UsersService {
     const user = await this.prisma.user.create({ data });
 
     if (actorId) {
-      await this.audit.log({
+      await this.audit.recordEvent({
         actorId,
         action: 'CREATE',
         entityType: 'user',
         entityId: user.id,
-        after: user as unknown as Record<string, any>,
+        afterState: user as unknown as Record<string, unknown>,
       });
     }
 

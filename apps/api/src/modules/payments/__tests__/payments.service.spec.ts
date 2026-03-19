@@ -91,5 +91,4 @@ describe('PaymentsService (unit)', () => {
       }),
     );
   });
-}
-
+});
